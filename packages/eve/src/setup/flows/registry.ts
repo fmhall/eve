@@ -1,4 +1,5 @@
 import type { RegistryCatalogItem } from "#cli/commands/registry.js";
+import { HumanActionRequiredError } from "#setup/human-action.js";
 import { PlannerNavigationError } from "#setup/prompter.js";
 import type {
   MultiSelectOptions,
@@ -13,7 +14,8 @@ import { withSpinner } from "#setup/with-spinner.js";
 import { createRegistrySession, type RegistrySessionResult } from "./registry-session.js";
 
 type Item = RegistryCatalogItem;
-type Section = keyof typeof SECTIONS;
+export type RegistryPlannerSection = keyof typeof SECTIONS;
+type Section = RegistryPlannerSection;
 type PlannerScreen = Section | "review";
 
 const PLANNER_STEPS = ["Channels", "Integrations", "Review"] as const;
@@ -24,6 +26,16 @@ export interface RegistryFlowDeps {
   installRegistryItem: (typeof import("#cli/commands/registry.js"))["installRegistryItem"];
   detectDeployment: (typeof import("#setup/project-resolution.js"))["detectDeployment"];
   runDeployFlow: (typeof import("./deploy.js"))["runDeployFlow"];
+}
+
+export class RegistryFlowFailedError extends Error {
+  readonly completed: RegistrySessionResult;
+
+  constructor(error: unknown, completed: RegistrySessionResult) {
+    super(error instanceof Error ? error.message : String(error), { cause: error });
+    this.name = "RegistryFlowFailedError";
+    this.completed = completed;
+  }
 }
 
 const SECTIONS = {
@@ -304,10 +316,11 @@ export async function runRegistryFlow(input: {
   /** Registry item supplied by `/add <item>`, preselected before the planner opens. */
   initialAddress?: string;
   /** First screen for an unaddressed flow; onboarding defaults to channels. */
-  initialScreen?: Section;
+  initialScreen?: RegistryPlannerSection;
   onItemStart?: (item: Item, index: number, total: number) => void;
   deps?: Partial<RegistryFlowDeps>;
 }): Promise<{ kind: "done"; result: RegistrySessionResult } | { kind: "cancelled" }> {
+  let session: ReturnType<typeof createRegistrySession> | undefined;
   try {
     const registry =
       input.deps?.browseRegistryCatalog === undefined ||
@@ -364,7 +377,7 @@ export async function runRegistryFlow(input: {
       input.deps?.detectDeployment ??
       (await import("#setup/project-resolution.js")).detectDeployment;
     const runDeployFlow = input.deps?.runDeployFlow ?? (await import("./deploy.js")).runDeployFlow;
-    const session = createRegistrySession({ detectDeployment, runDeployFlow });
+    session = createRegistrySession({ detectDeployment, runDeployFlow });
     const items = [...selected].map((address) => {
       const item = itemsByAddress.get(address);
       if (item === undefined) throw new Error(`Registry item "${address}" is no longer available.`);
@@ -381,10 +394,12 @@ export async function runRegistryFlow(input: {
             signal: input.signal,
           });
         const installed = await (input.prompter.withExclusiveTerminal?.(install) ?? install());
-        session.add(item.address, label(item), installed.output, installed.setup);
+        session.add(label(item), installed.output, installed.setup);
       } catch (error) {
         input.signal?.throwIfAborted();
-        if (error instanceof WizardCancelledError) throw error;
+        if (error instanceof WizardCancelledError || error instanceof HumanActionRequiredError) {
+          throw error;
+        }
         const message = error instanceof Error ? error.message : String(error);
         const detail = message.split("\n").find((line) => line.trim() !== "");
         const fullDetail = error instanceof Error ? (error.stack ?? message) : message;
@@ -397,8 +412,10 @@ export async function runRegistryFlow(input: {
         };
         if (detail !== undefined) request.description = detail;
         const action = await input.prompter.select(request);
-        session.addFailure(item.address, label(item), detail ?? "Installation failed.", fullDetail);
-        if (action === "cancel") return { kind: "done", result: session.result() };
+        session.addFailure(label(item), detail ?? "Installation failed.", fullDetail);
+        if (action === "cancel") {
+          return { kind: "done", result: { ...session.result(), cancelled: true } };
+        }
       }
     }
     return {
@@ -410,7 +427,16 @@ export async function runRegistryFlow(input: {
       }),
     };
   } catch (error) {
-    if (error instanceof WizardCancelledError) return { kind: "cancelled" };
+    if (error instanceof WizardCancelledError) {
+      const settled = session?.result();
+      return settled !== undefined && (settled.items.length > 0 || settled.failures.length > 0)
+        ? { kind: "done", result: { ...settled, cancelled: true } }
+        : { kind: "cancelled" };
+    }
+    const settled = session?.result();
+    if (settled !== undefined && (settled.items.length > 0 || settled.failures.length > 0)) {
+      throw new RegistryFlowFailedError(error, settled);
+    }
     throw error;
   }
 }

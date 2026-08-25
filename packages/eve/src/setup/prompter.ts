@@ -109,6 +109,13 @@ export class PlannerNavigationError extends Error {
   }
 }
 
+/** Progress rail and directional controls for a multi-step picker. */
+export interface PlannerNavigation {
+  kind: "planner";
+  activeStep: number;
+  steps: readonly { label: string; count?: number }[];
+}
+
 /** Options common to every {@link Prompter.select} call. */
 export interface SelectCommonOptions<T extends PrompterValue> {
   message: string;
@@ -142,11 +149,7 @@ export interface SelectCommonOptions<T extends PrompterValue> {
   /** Outcome lines from earlier laps of a looping menu. */
   notices?: readonly SelectNotice[];
   /** Optional batch-planner navigation grammar. */
-  navigation?: {
-    kind: "planner";
-    activeStep: number;
-    steps: readonly { label: string; count?: number }[];
-  };
+  navigation?: PlannerNavigation;
 }
 
 /** A selectable action appended after local matches for a non-empty query. */

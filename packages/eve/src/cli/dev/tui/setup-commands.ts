@@ -8,7 +8,11 @@ import { runLoginFlow, type LoginFlowResult } from "#setup/flows/login.js";
 import { runModelFlow } from "#setup/flows/model.js";
 import type { ProviderSelection } from "#setup/provider-settings.js";
 import { runProviderFlow, type ProviderPicker } from "#setup/flows/provider.js";
-import { runRegistryFlow } from "#setup/flows/registry.js";
+import {
+  RegistryFlowFailedError,
+  runRegistryFlow,
+  type RegistryPlannerSection,
+} from "#setup/flows/registry.js";
 import type { Prompter } from "#setup/prompter.js";
 import { WizardCancelledError } from "#setup/step.js";
 
@@ -52,6 +56,8 @@ export interface TuiSetupCommandInput {
   renderer: TuiSetupCommandRenderer;
   /** Initial model-flow step authorized by the runner's boot evidence. */
   initialModelStep?: "provider";
+  /** First registry planner section for an unaddressed setup flow. */
+  initialRegistryScreen?: RegistryPlannerSection;
   /** Registry address supplied by `/add <item>`, preselected in the batch planner. */
   initialRegistryAddress?: string;
   /** Live ChatGPT identity shown only inside model configuration UI. */
@@ -75,6 +81,8 @@ export interface TuiSetupFlows {
 
 export interface TuiSetupCommandResult {
   message: string;
+  /** Keep settled batch results instead of replacing them with an interrupt notice. */
+  partial?: true;
   /** Promotes an outcome to a top-level status. */
   tone?: "success" | "error";
   /** Keep warning/error lines after the bordered panel closes. */
@@ -156,12 +164,14 @@ export async function runTuiSetupCommand(
     interrupted = true;
     controller.abort(new WizardCancelledError());
     const settled = await execution;
-    return {
-      ...settled,
-      message: `/${command} interrupted.`,
-      tone: "error",
-      preserveFlowDiagnostics: true,
-    };
+    return settled.partial === true
+      ? settled
+      : {
+          ...settled,
+          message: `/${command} interrupted.`,
+          tone: "error",
+          preserveFlowDiagnostics: true,
+        };
   } finally {
     interrupt.dispose();
     // A flow that threw or was abandoned mid-wait must not leave the footer spinning.
@@ -249,7 +259,7 @@ async function executeSetupCommand(
           prompter,
           signal,
           initialAddress: input.initialRegistryAddress,
-          initialScreen: "integrations",
+          initialScreen: input.initialRegistryScreen ?? "integrations",
           onItemStart: registryItemProgress(renderer),
         });
         if (flow.kind === "cancelled") {
@@ -264,7 +274,10 @@ async function executeSetupCommand(
           preserveFlowDiagnostics: true,
         };
         const tone = registryResultTone(result);
-        if (tone !== undefined) outcome.tone = tone;
+        if (result.cancelled === true) {
+          outcome.partial = true;
+          outcome.tone = "error";
+        } else if (tone !== undefined) outcome.tone = tone;
         if (result.deployed === "production") outcome.effect = { kind: "deployed" };
         return outcome;
       }
@@ -301,7 +314,8 @@ async function executeSetupCommand(
         preserveFlowDiagnostics: command !== "model",
       };
     }
-    const upgrade = await vercelCliUpgradeOutcome(error, command, flows, {
+    const actionableError = error instanceof RegistryFlowFailedError ? error.cause : error;
+    const upgrade = await vercelCliUpgradeOutcome(actionableError, command, flows, {
       appRoot,
       prompter,
       signal,
@@ -310,8 +324,15 @@ async function executeSetupCommand(
     // Provisioning steps (link, deploy, Slack) throw a Vercel human action when
     // `whoami` fails or a scope is denied. Route it to the in-TUI fix instead of
     // dumping the raw "Human action required" message.
-    const routed = vercelActionOutcome(error, command);
+    const routed = vercelActionOutcome(actionableError, command);
     if (routed !== undefined) return routed;
+    if (error instanceof RegistryFlowFailedError) {
+      return {
+        message: `${formatRegistrySessionResult(error.completed)}\n\n${error.message}`,
+        tone: "error",
+        preserveFlowDiagnostics: true,
+      };
+    }
     return {
       message: `/${command} failed: ${error instanceof Error ? error.message : String(error)}`,
       tone: "error",

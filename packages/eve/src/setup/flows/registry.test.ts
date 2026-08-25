@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createFakePrompter } from "#internal/testing/fake-prompter.js";
+import { HumanActionRequiredError } from "#setup/human-action.js";
 import { PlannerNavigationError } from "#setup/prompter.js";
 import { WizardCancelledError } from "#setup/step.js";
 
@@ -60,8 +61,8 @@ describe("runRegistryFlow", () => {
       kind: "done",
       result: {
         items: [
-          { address: "channel/web", title: "Web Chat", facts: [], output: [] },
-          { address: "connection/linear", title: "Linear", facts: [], output: [] },
+          { title: "Web Chat", facts: [], output: [] },
+          { title: "Linear", facts: [], output: [] },
         ],
         failures: [],
       },
@@ -452,11 +453,66 @@ describe("runRegistryFlow", () => {
     ).resolves.toMatchObject({
       kind: "done",
       result: {
-        items: [expect.objectContaining({ address: "connection/linear" })],
+        items: [expect.objectContaining({ title: "Linear" })],
         failures: [expect.objectContaining({ title: "Web Chat", message: "Missing WEB_TOKEN" })],
       },
     });
     expect(fake.selectMessages).toContain("Couldn't add Web Chat");
+  });
+
+  it("preserves settled items when a later installation is cancelled", async () => {
+    const answers = ["install"];
+    const selections = [["channel/web"], ["connection/linear"]];
+    const fake = createFakePrompter({
+      single: () => answers.shift()!,
+      multiple: () => selections.shift()!,
+    });
+    const installRegistryItem = vi
+      .fn<RegistryFlowDeps["installRegistryItem"]>()
+      .mockResolvedValueOnce({ output: [] })
+      .mockRejectedValueOnce(new WizardCancelledError());
+
+    await expect(
+      runRegistryFlow({
+        appRoot: APP_ROOT,
+        prompter: fake.prompter,
+        deps: deps({ installRegistryItem }),
+      }),
+    ).resolves.toEqual({
+      kind: "done",
+      result: {
+        items: [{ title: "Web Chat", facts: [], output: [] }],
+        failures: [],
+        cancelled: true,
+      },
+    });
+  });
+
+  it("lets structured setup failures reach the command boundary", async () => {
+    const answers = ["install"];
+    const selections = [["channel/web"], []];
+    const fake = createFakePrompter({
+      single: () => answers.shift()!,
+      multiple: () => selections.shift()!,
+    });
+    const error = new HumanActionRequiredError({
+      kind: "vercel-cli-upgrade",
+      command: "vercel upgrade",
+      reason: "The installed Vercel CLI is too old.",
+    });
+
+    await expect(
+      runRegistryFlow({
+        appRoot: APP_ROOT,
+        prompter: fake.prompter,
+        deps: deps({
+          installRegistryItem: vi.fn(async () => {
+            throw error;
+          }),
+        }),
+      }),
+    ).rejects.toBe(error);
+    expect(fake.selectMessages).not.toContain("Couldn't add Web Chat");
   });
 
   it("offers deployment once after the selected batch completes", async () => {

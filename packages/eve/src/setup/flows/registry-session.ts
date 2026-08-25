@@ -1,6 +1,5 @@
 import type { Prompter } from "#setup/prompter.js";
 import { detectDeployment } from "#setup/project-resolution.js";
-import { mergeRegistrySetupCompletions } from "#setup/registry-setup-completion.js";
 import type { RegistrySetupCompletion, RegistrySetupFact } from "#setup/registry-setup-protocol.js";
 
 import { runDeployFlow } from "./deploy.js";
@@ -11,7 +10,6 @@ export interface RegistrySessionDeps {
 }
 
 export interface RegistrySessionItemResult {
-  address: string;
   title: string;
   facts: readonly RegistrySetupFact[];
   output: readonly string[];
@@ -19,7 +17,6 @@ export interface RegistrySessionItemResult {
 
 /** An item the user chose to skip after its installation could not complete. */
 export interface RegistrySessionItemFailure {
-  address: string;
   title: string;
   /** Concise error shown while the setup panel asks whether to skip the item. */
   message: string;
@@ -31,17 +28,14 @@ export interface RegistrySessionResult {
   items: readonly RegistrySessionItemResult[];
   /** Installation failures retained when a user skips an item. */
   failures: readonly RegistrySessionItemFailure[];
+  /** Setup stopped after preserving already-settled item results. */
+  cancelled?: true;
   deployed?: "production";
 }
 
 export interface RegistrySession {
-  add(
-    item: string,
-    title: string,
-    output: readonly string[],
-    setup?: RegistrySetupCompletion,
-  ): void;
-  addFailure(item: string, title: string, message: string, detail: string): void;
+  add(title: string, output: readonly string[], setup?: RegistrySetupCompletion): void;
+  addFailure(title: string, message: string, detail: string): void;
   result(deployed?: "production"): RegistrySessionResult;
   continueAfterInstall(input: {
     appRoot: string;
@@ -54,7 +48,7 @@ export interface RegistrySession {
 export function createRegistrySession(deps: RegistrySessionDeps): RegistrySession {
   const items: RegistrySessionItemResult[] = [];
   const failures: RegistrySessionItemFailure[] = [];
-  let completion: RegistrySetupCompletion = { facts: [] };
+  let deploymentRequired = false;
 
   function result(deployed?: "production"): RegistrySessionResult {
     const session: RegistrySessionResult = { items, failures };
@@ -63,19 +57,19 @@ export function createRegistrySession(deps: RegistrySessionDeps): RegistrySessio
   }
 
   return {
-    add(item, title, itemOutput, setup = { facts: [] }) {
-      items.push({ address: item, title, facts: setup.facts, output: itemOutput });
-      completion = mergeRegistrySetupCompletions(completion, setup);
+    add(title, itemOutput, setup = { facts: [] }) {
+      items.push({ title, facts: setup.facts, output: itemOutput });
+      deploymentRequired ||= setup.deploymentRequired === true;
     },
 
-    addFailure(item, title, message, detail) {
-      failures.push({ address: item, title, message, detail });
+    addFailure(title, message, detail) {
+      failures.push({ title, message, detail });
     },
 
     result,
 
     async continueAfterInstall(input) {
-      if (completion.deploymentRequired !== true) return result();
+      if (!deploymentRequired) return result();
 
       const deployment = await deps.detectDeployment(input.appRoot, { signal: input.signal });
       const canDeploy = deployment.state === "linked" || deployment.state === "deployed";

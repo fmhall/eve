@@ -210,6 +210,8 @@ export function createTuiPrompter(renderer: TuiPrompterRenderer): Prompter {
 
     withInheritedStdio: (task) => renderer.withInheritedStdio(task),
 
+    withExclusiveTerminal: (task) => renderer.withExclusiveTerminal?.(task) ?? task(),
+
     log: {
       message: line("info"),
       info: line("info"),

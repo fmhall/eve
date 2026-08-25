@@ -502,10 +502,6 @@ describe("EveTUIRunner idle session follow", () => {
       name: "Weather Agent",
       appRoot: "/tmp/weather-agent",
       initialOnboarding: "agent",
-      initialRegistrySetupFlow: vi.fn(async () => ({
-        kind: "done" as const,
-        result: { items: [], failures: [] },
-      })),
       bootDetections: [],
       getVercelAuthStatus: vi.fn(async (): Promise<"authenticated"> => "authenticated"),
       promptCommandHandler: { handle },
@@ -3116,10 +3112,6 @@ describe("EveTUIRunner boot setup detection", () => {
       name: "Weather Agent",
       appRoot: "/tmp/weather-agent",
       initialOnboarding: "agent",
-      initialRegistrySetupFlow: vi.fn(async () => ({
-        kind: "done" as const,
-        result: { items: [], failures: [] },
-      })),
       bootDetections: input.bootDetections ?? [
         {
           id: "test",
@@ -3158,7 +3150,7 @@ describe("EveTUIRunner boot setup detection", () => {
     expect(warnings).toEqual(["1 setup issue: AI Gateway credentials · /model"]);
   });
 
-  it("runs the initial model onboarding prerequisites before opening /model", async () => {
+  it("runs initial onboarding through the setup command handler", async () => {
     const order: string[] = [];
     const authStatuses: Array<"cli-missing" | "logged-out" | "authenticated"> = [
       "cli-missing",
@@ -3167,16 +3159,15 @@ describe("EveTUIRunner boot setup detection", () => {
     ];
     const handle = vi.fn(async (command: { name: string }) => {
       order.push(command.name);
-      return { message: "/model dismissed." };
+      return { message: `/${command.name} dismissed.` };
     });
-    const setStatus = vi.fn();
     const renderer = fakeRenderer({
       readPrompt: vi.fn(async (options?: AgentTUISessionOptions) => {
         order.push("prompt");
         expect(options?.initialDraft).toBeUndefined();
         return undefined;
       }),
-      setupFlow: createFakeSetupFlowRenderer({ setStatus }),
+      setupFlow: createFakeSetupFlowRenderer(),
     });
     const runner = new EveTUIRunner({
       session: sessionYielding([]),
@@ -3184,18 +3175,6 @@ describe("EveTUIRunner boot setup detection", () => {
       name: "Weather Agent",
       appRoot: "/tmp/weather-agent",
       initialOnboarding: "agent",
-      initialRegistrySetupFlow: vi.fn(async (input) => {
-        order.push("initial-agent");
-        input.onItemStart?.(
-          { address: "channel/web", name: "channel/web", title: "Web Chat", source: "Vercel" },
-          0,
-          4,
-        );
-        return {
-          kind: "done" as const,
-          result: { items: [], failures: [] },
-        };
-      }),
       bootDetections: [
         {
           id: "test",
@@ -3214,8 +3193,7 @@ describe("EveTUIRunner boot setup detection", () => {
 
     await runner.run();
 
-    expect(order).toEqual(["vc:install", "vc:login", "model", "initial-agent", "prompt"]);
-    expect(setStatus).toHaveBeenCalledWith("Installing files and dependencies…");
+    expect(order).toEqual(["vc:install", "vc:login", "model", "add", "prompt"]);
     expect(handle).toHaveBeenNthCalledWith(
       1,
       { type: "extension", name: "vc:install", argument: "" },
@@ -3228,12 +3206,16 @@ describe("EveTUIRunner boot setup detection", () => {
     );
     expect(handle).toHaveBeenCalledWith(
       { type: "extension", name: "model", argument: "" },
-      {
+      expect.objectContaining({
         renderer,
         title: "Weather Agent",
         initialModelStep: "provider",
         keepSetupFlowOpen: true,
-      },
+      }),
+    );
+    expect(handle).toHaveBeenCalledWith(
+      { type: "extension", name: "add", argument: "" },
+      expect.objectContaining({ initialRegistryScreen: "channels" }),
     );
   });
 
