@@ -895,7 +895,11 @@ describe("renderSelectQuestion", () => {
     const text = renderSelectQuestion(
       {
         kind: "searchable-multi",
-        plannerNavigation: true,
+        navigation: {
+          kind: "planner",
+          activeStep: 0,
+          steps: [{ label: "Channels" }, { label: "Integrations" }, { label: "Review" }],
+        },
         message: "Where should people reach your agent?",
         options,
         placeholder: "Search channels",
@@ -915,7 +919,11 @@ describe("renderSelectQuestion", () => {
     const text = renderSelectQuestion(
       {
         kind: "searchable-multi",
-        plannerNavigation: true,
+        navigation: {
+          kind: "planner",
+          activeStep: 0,
+          steps: [{ label: "Channels" }, { label: "Integrations" }, { label: "Review" }],
+        },
         message: "Where should people reach your agent?",
         options,
         placeholder: "Search channels",
@@ -925,10 +933,34 @@ describe("renderSelectQuestion", () => {
       80,
     ).join("\n");
 
+    expect(text).toContain("Channels (1)");
     expect(text).toContain("1 selected");
-    expect(text).toContain("space toggle · enter continue · ← / esc back");
+    expect(text).toContain("space toggle · enter / → next · ← back · esc to ca");
     expect(text).not.toContain("Submit");
     expect(text).toContain("✓ Web Chat · Built-in chat UI");
+  });
+
+  it("renders the active planner tab as an inverse pill", () => {
+    const options = [{ value: "web", label: "Web Chat" }];
+    const text = renderSelectQuestion(
+      {
+        kind: "searchable-multi",
+        navigation: {
+          kind: "planner",
+          activeStep: 0,
+          steps: [{ label: "Channels" }, { label: "Integrations" }, { label: "Review" }],
+        },
+        message: "Where should people reach your agent?",
+        options,
+        select: initialSelectState({ options, initialValues: ["web"] }),
+      },
+      colorTheme,
+      80,
+    ).join("\n");
+
+    expect(text).toContain(
+      colorTheme.colors.inverse(colorTheme.colors.blue(colorTheme.colors.bold(" Channels (1) "))),
+    );
   });
 
   it("windows the railed list to five rows with an Esc-only footer", () => {

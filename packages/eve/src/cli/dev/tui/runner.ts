@@ -80,7 +80,9 @@ import { runRegistryFlow } from "#setup/flows/registry.js";
 import { createTuiPrompter } from "./tui-prompter.js";
 import {
   formatRegistrySessionResult,
+  registryItemProgress,
   registryResultReportEntries,
+  registryResultTone,
   type RegistryResultReportEntry,
 } from "./registry-result-message.js";
 import type { SetupFlowRenderer } from "./setup-flow.js";
@@ -1739,13 +1741,7 @@ export class EveTUIRunner {
         appRoot,
         prompter: createTuiPrompter(flow),
         signal: this.#lifecycle?.signal,
-        onItemStart: (item, index, total) => {
-          flow.replaceContent?.({
-            headline: `Adding ${item.title ?? item.name} · ${index + 1} of ${total}`,
-            facts: [],
-          });
-          flow.setStatus("Installing files and dependencies…");
-        },
+        onItemStart: registryItemProgress(flow),
       });
       if (result.kind === "done") {
         const entries = registryResultReportEntries(result.result);
@@ -1757,11 +1753,7 @@ export class EveTUIRunner {
             report === ""
               ? "Your agent is ready. Add channels and integrations any time with /add."
               : report,
-            result.result.failures.length > 0
-              ? "error"
-              : result.result.items.length > 0
-                ? "success"
-                : undefined,
+            registryResultTone(result.result),
           );
         }
         if (result.result.deployed === "production") {

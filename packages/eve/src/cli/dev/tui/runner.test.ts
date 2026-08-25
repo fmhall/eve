@@ -504,14 +504,7 @@ describe("EveTUIRunner idle session follow", () => {
       initialOnboarding: "agent",
       initialRegistrySetupFlow: vi.fn(async () => ({
         kind: "done" as const,
-        result: {
-          kind: "done" as const,
-          addedItems: [],
-          items: [],
-          failures: [],
-          facts: [],
-          output: [],
-        },
+        result: { items: [], failures: [] },
       })),
       bootDetections: [],
       getVercelAuthStatus: vi.fn(async (): Promise<"authenticated"> => "authenticated"),
@@ -3125,14 +3118,7 @@ describe("EveTUIRunner boot setup detection", () => {
       initialOnboarding: "agent",
       initialRegistrySetupFlow: vi.fn(async () => ({
         kind: "done" as const,
-        result: {
-          kind: "done" as const,
-          addedItems: [],
-          items: [],
-          failures: [],
-          facts: [],
-          output: [],
-        },
+        result: { items: [], failures: [] },
       })),
       bootDetections: input.bootDetections ?? [
         {
@@ -3207,14 +3193,7 @@ describe("EveTUIRunner boot setup detection", () => {
         );
         return {
           kind: "done" as const,
-          result: {
-            kind: "done" as const,
-            addedItems: [],
-            items: [],
-            failures: [],
-            facts: [],
-            output: [],
-          },
+          result: { items: [], failures: [] },
         };
       }),
       bootDetections: [

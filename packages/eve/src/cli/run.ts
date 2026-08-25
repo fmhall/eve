@@ -128,28 +128,24 @@ function createDevBootProgressReporter(
   };
 }
 
-async function loadPrintApplicationInfo(): Promise<CliRuntimeDependencies["printApplicationInfo"]> {
-  return (await import("#cli/commands/info.js")).printApplicationInfo;
-}
+const loadPrintApplicationInfo = async (): Promise<
+  CliRuntimeDependencies["printApplicationInfo"]
+> => (await import("#cli/commands/info.js")).printApplicationInfo;
 
-async function loadRunDevelopmentTui(): Promise<CliRuntimeDependencies["runDevelopmentTui"]> {
-  return (await import("#cli/dev/tui/tui.js")).runDevelopmentTui;
-}
+const loadRunDevelopmentTui = async (): Promise<CliRuntimeDependencies["runDevelopmentTui"]> =>
+  (await import("#cli/dev/tui/tui.js")).runDevelopmentTui;
 
-async function loadRunEvalCommand(): Promise<CliRuntimeDependencies["runEvalCommand"]> {
-  return (await import("#evals/cli/eval.js")).runEvalCommand;
-}
+const loadRunEvalCommand = async (): Promise<CliRuntimeDependencies["runEvalCommand"]> =>
+  (await import("#evals/cli/eval.js")).runEvalCommand;
 
-async function loadStartHost(): Promise<CliRuntimeDependencies["startHost"]> {
-  return (await import("#cli/dev/local-server-process.js")).createDevelopmentServer;
-}
+const loadStartHost = async (): Promise<CliRuntimeDependencies["startHost"]> =>
+  (await import("#cli/dev/local-server-process.js")).createDevelopmentServer;
 
 const loadIsActiveDevelopmentServerForApp = async () =>
   (await import("#internal/nitro/host.js")).isActiveDevelopmentServerForApp;
 
-async function loadStartProductionHost(): Promise<CliRuntimeDependencies["startProductionHost"]> {
-  return (await import("#internal/nitro/host.js")).startProductionServer;
-}
+const loadStartProductionHost = async (): Promise<CliRuntimeDependencies["startProductionHost"]> =>
+  (await import("#internal/nitro/host.js")).startProductionServer;
 
 function hasInteractiveTerminal(): boolean {
   return Boolean(process.stdin.isTTY && process.stdout.isTTY);
@@ -348,9 +344,6 @@ function createCliProgram(
     .option("--no-ui", "Start the server without an interactive UI")
     .option("--name <name>", "Title shown in the terminal UI (defaults to the app folder name)")
     .option("--input <text>", "Pre-fill the prompt input")
-    // Fresh `eve init` crosses a process boundary before it reaches this
-    // command, so onboarding needs an explicit handoff rather than a magic
-    // prompt string.
     .addOption(new Option("--onboard", "Start fresh-agent onboarding").hideHelp())
     .option(
       "--tools <mode>",
@@ -446,27 +439,24 @@ function createCliProgram(
         };
         if (target.kind === "local") {
           tuiInput.withExclusiveTerminal = async <T>(task: () => Promise<T>): Promise<T> => {
-            const run = async (): Promise<T> => {
-              if (!(await suspendDevelopmentRuntimeArtifacts({ serverUrl: input.serverUrl }))) {
-                throw new Error("Could not pause the development server for integration setup.");
-              }
-              try {
-                return await task();
-              } finally {
-                await resumeDevelopmentRuntimeArtifacts({
-                  serverUrl: input.serverUrl,
-                  silent: true,
-                });
-              }
-            };
-            return await run();
+            if (!(await suspendDevelopmentRuntimeArtifacts({ serverUrl: input.serverUrl }))) {
+              throw new Error("Could not pause the development server for integration setup.");
+            }
+            try {
+              return await task();
+            } finally {
+              await resumeDevelopmentRuntimeArtifacts({
+                serverUrl: input.serverUrl,
+                silent: true,
+              });
+            }
           };
         }
-        if (remoteTarget?.headers !== undefined) {
-          await runDevelopmentTui({ ...tuiInput, headers: remoteTarget.headers });
-        } else {
-          await runDevelopmentTui(tuiInput);
-        }
+        await runDevelopmentTui(
+          remoteTarget?.headers === undefined
+            ? tuiInput
+            : { ...tuiInput, headers: remoteTarget.headers },
+        );
       };
 
       if (remoteServerUrl) {

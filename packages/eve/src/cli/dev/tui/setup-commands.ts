@@ -12,7 +12,11 @@ import { runRegistryFlow } from "#setup/flows/registry.js";
 import type { Prompter } from "#setup/prompter.js";
 import { WizardCancelledError } from "#setup/step.js";
 
-import { formatRegistrySessionResult } from "./registry-result-message.js";
+import {
+  formatRegistrySessionResult,
+  registryItemProgress,
+  registryResultTone,
+} from "./registry-result-message.js";
 import { createTuiPrompter, type TuiPrompterRenderer } from "./tui-prompter.js";
 import type { PromptCommandExtensionName } from "./prompt-commands.js";
 import type { SetupFlowIndicator, SetupFlowRenderer } from "./setup-flow.js";
@@ -245,13 +249,8 @@ async function executeSetupCommand(
           prompter,
           signal,
           initialAddress: input.initialRegistryAddress,
-          onItemStart: (item, index, total) => {
-            renderer.replaceContent?.({
-              headline: `Adding ${item.title ?? item.name} · ${index + 1} of ${total}`,
-              facts: [],
-            });
-            renderer.setStatus("Installing files and dependencies…");
-          },
+          initialScreen: "integrations",
+          onItemStart: registryItemProgress(renderer),
         });
         if (flow.kind === "cancelled") {
           return { message: "/add dismissed.", preserveFlowDiagnostics: true };
@@ -264,8 +263,8 @@ async function executeSetupCommand(
               : "No integrations selected.",
           preserveFlowDiagnostics: true,
         };
-        if (result.failures.length > 0) outcome.tone = "error";
-        else if (result.items.length > 0) outcome.tone = "success";
+        const tone = registryResultTone(result);
+        if (tone !== undefined) outcome.tone = tone;
         if (result.deployed === "production") outcome.effect = { kind: "deployed" };
         return outcome;
       }

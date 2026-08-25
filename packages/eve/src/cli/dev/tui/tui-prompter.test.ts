@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { PlannerNavigationError } from "#setup/prompter.js";
 import { WizardCancelledError } from "#setup/step.js";
 import { searchActionValue } from "#setup/cli/select-state.js";
 
@@ -154,6 +155,31 @@ describe("createTuiPrompter", () => {
     expect(renderer.readSelect).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "searchable-multi", layout: "stacked" }),
     );
+  });
+
+  it("returns decoded selections with a planner navigation request", async () => {
+    const renderer = fakeRenderer({
+      readSelect: vi.fn(async () => ({
+        kind: "navigate" as const,
+        direction: "forward" as const,
+        values: ["option-1"],
+      })),
+    });
+    const prompter = createTuiPrompter(renderer);
+
+    const error = await prompter
+      .select({
+        message: "Select channels",
+        multiple: true,
+        options: [
+          { value: "web", label: "Web Chat" },
+          { value: "slack", label: "Slack" },
+        ],
+      })
+      .catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(PlannerNavigationError);
+    expect(error).toMatchObject({ direction: "forward", values: ["slack"] });
   });
 
   it("round-trips an inline-edited select value", async () => {

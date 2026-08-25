@@ -28,13 +28,9 @@ export interface RegistrySessionItemFailure {
 }
 
 export interface RegistrySessionResult {
-  kind: "done";
-  addedItems: readonly string[];
   items: readonly RegistrySessionItemResult[];
   /** Installation failures retained when a user skips an item. */
   failures: readonly RegistrySessionItemFailure[];
-  facts: readonly RegistrySetupFact[];
-  output: readonly string[];
   deployed?: "production";
 }
 
@@ -56,34 +52,19 @@ export interface RegistrySession {
 
 /** Owns the accumulated output and deployment decision for one `/add` session. */
 export function createRegistrySession(deps: RegistrySessionDeps): RegistrySession {
-  const addedItems: string[] = [];
   const items: RegistrySessionItemResult[] = [];
   const failures: RegistrySessionItemFailure[] = [];
-  const output: string[] = [];
   let completion: RegistrySetupCompletion = { facts: [] };
-  let currentItem = "";
-  let currentFacts: readonly RegistrySetupFact[] = [];
 
   function result(deployed?: "production"): RegistrySessionResult {
-    const session: RegistrySessionResult = {
-      kind: "done",
-      addedItems,
-      items,
-      failures,
-      facts: completion.facts,
-      output,
-    };
+    const session: RegistrySessionResult = { items, failures };
     if (deployed !== undefined) session.deployed = deployed;
     return session;
   }
 
   return {
     add(item, title, itemOutput, setup = { facts: [] }) {
-      addedItems.push(item);
       items.push({ address: item, title, facts: setup.facts, output: itemOutput });
-      output.push(...itemOutput);
-      currentItem = title;
-      currentFacts = setup.facts;
       completion = mergeRegistrySetupCompletions(completion, setup);
     },
 
@@ -98,10 +79,7 @@ export function createRegistrySession(deps: RegistrySessionDeps): RegistrySessio
 
       const deployment = await deps.detectDeployment(input.appRoot, { signal: input.signal });
       const canDeploy = deployment.state === "linked" || deployment.state === "deployed";
-      input.prompter.replaceContent?.({
-        headline: `Added ${currentItem}`,
-        facts: currentFacts,
-      });
+      input.prompter.replaceContent?.();
       while (true) {
         const action = await input.prompter.select<"deploy" | "finish">({
           message: "What would you like to do next?",

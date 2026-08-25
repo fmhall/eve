@@ -1,6 +1,8 @@
+import type { RegistryCatalogItem } from "#cli/commands/registry.js";
 import type {
   RegistrySessionItemFailure,
   RegistrySessionItemResult,
+  RegistrySessionResult,
 } from "#setup/flows/registry-session.js";
 
 export type RegistryResultReport = {
@@ -14,6 +16,28 @@ export type RegistryResultReportEntry = {
   lines: readonly string[];
   detail?: string;
 };
+
+/** Builds the shared transient progress update for `/add` and initial onboarding. */
+export function registryItemProgress(renderer: {
+  replaceContent?(content?: {
+    headline: string;
+    facts: readonly { label: string; value: string }[];
+  }): void;
+  setStatus(status: string | undefined): void;
+}): (item: RegistryCatalogItem, index: number, total: number) => void {
+  return (item, index, total) => {
+    renderer.replaceContent?.({
+      headline: `Adding ${item.title ?? item.name} · ${index + 1} of ${total}`,
+      facts: [],
+    });
+    renderer.setStatus("Installing files and dependencies…");
+  };
+}
+
+export function registryResultTone(result: RegistrySessionResult): "success" | "error" | undefined {
+  if (result.failures.length > 0) return "error";
+  return result.items.length > 0 ? "success" : undefined;
+}
 
 export function registryResultReportEntries(
   result: RegistryResultReport,

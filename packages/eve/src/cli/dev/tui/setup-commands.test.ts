@@ -47,7 +47,6 @@ function fakePanelRenderer(): TuiSetupCommandRenderer & {
 
 function registryResult(
   overrides: Partial<{
-    addedItems: readonly string[];
     items: readonly {
       address: string;
       title: string;
@@ -55,21 +54,12 @@ function registryResult(
       output: readonly string[];
     }[];
     failures: readonly never[];
-    facts: readonly never[];
     deployed: "production";
   }> = {},
 ) {
   return {
     kind: "done" as const,
-    result: {
-      kind: "done" as const,
-      addedItems: [],
-      items: [],
-      failures: [],
-      facts: [],
-      output: [],
-      ...overrides,
-    },
+    result: { items: [], failures: [], ...overrides },
   };
 }
 
@@ -128,6 +118,9 @@ describe("runTuiSetupCommand", () => {
 
     await run({ command: "add", flows: fakeFlows({ runRegistryFlow }), renderer });
 
+    expect(runRegistryFlow).toHaveBeenCalledWith(
+      expect.objectContaining({ initialScreen: "integrations" }),
+    );
     expect(renderer.waitForInterrupt).toHaveBeenCalledWith();
   });
 
@@ -404,7 +397,6 @@ describe("runTuiSetupCommand", () => {
     [
       "added",
       registryResult({
-        addedItems: ["extension/browser"],
         items: [{ address: "extension/browser", title: "Agent Browser", facts: [], output: [] }],
       }),
       "Added Agent Browser",
@@ -429,8 +421,6 @@ describe("runTuiSetupCommand", () => {
       runRegistryFlow: vi.fn<TuiSetupFlows["runRegistryFlow"]>(async () => ({
         kind: "done",
         result: {
-          kind: "done",
-          addedItems: ["channel/photon-imessage"],
           items: [
             {
               address: "channel/photon-imessage",
@@ -447,8 +437,6 @@ describe("runTuiSetupCommand", () => {
               detail: "Refusing to overwrite github.ts",
             },
           ],
-          output: [],
-          facts: [],
         },
       })),
     });
