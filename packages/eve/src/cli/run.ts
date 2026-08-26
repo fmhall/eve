@@ -435,20 +435,14 @@ function createCliProgram(
         };
         if (target.kind === "local") {
           tuiInput.withExclusiveTerminal = async <T>(task: () => Promise<T>): Promise<T> => {
-            const run = async (): Promise<T> => {
-              if (!(await suspendDevelopmentRuntimeArtifacts({ serverUrl: input.serverUrl }))) {
-                throw new Error("Could not pause the development server for integration setup.");
-              }
-              try {
-                return await task();
-              } finally {
-                await resumeDevelopmentRuntimeArtifacts({
-                  serverUrl: input.serverUrl,
-                  silent: true,
-                });
-              }
-            };
-            return await run();
+            if (!(await suspendDevelopmentRuntimeArtifacts({ serverUrl: input.serverUrl }))) {
+              throw new Error("Could not pause the development server for integration setup.");
+            }
+            try {
+              return await task();
+            } finally {
+              await resumeDevelopmentRuntimeArtifacts({ serverUrl: input.serverUrl, silent: true });
+            }
           };
         }
         if (remoteTarget?.headers !== undefined) {
@@ -509,6 +503,7 @@ function createCliProgram(
         server = startHost(applicationContext.root, {
           existing: mode === "tui" ? "attach-if-unconfigured" : "reject",
           host: options.host,
+          interactiveClient: mode === "tui",
           onBootProgress,
           port: options.port,
         });
