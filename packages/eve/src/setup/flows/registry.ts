@@ -175,14 +175,16 @@ async function editPlan(input: {
   initialScreen: PlannerScreen;
 }): Promise<"install" | "cancelled"> {
   let screen = input.initialScreen;
+  let notices = input.notices;
   while (true) {
     if (screen !== "review") {
       try {
         const direction = await editSection({
           ...input,
           section: screen,
-          notices: screen === "channels" ? input.notices : undefined,
+          notices,
         });
+        notices = undefined;
         if (direction === "back") {
           if (screen === "integrations") screen = "channels";
         } else {
@@ -218,7 +220,9 @@ async function editPlan(input: {
         ],
       };
       if (!hasSelections) request.description = "No channels or integrations selected.";
+      if (notices !== undefined) request.notices = notices;
       const review = await input.prompter.select(request);
+      notices = undefined;
       if (review === "install") return "install";
     } catch (error) {
       if (error instanceof PlannerNavigationError && error.direction === "back") {
@@ -401,8 +405,9 @@ export async function runRegistryFlow(input: {
           throw error;
         }
         const message = error instanceof Error ? error.message : String(error);
-        const detail = message.split("\n").find((line) => line.trim() !== "");
-        const fullDetail = error instanceof Error ? (error.stack ?? message) : message;
+        const failureMessage = message.trim() || "Installation failed.";
+        const summary = failureMessage.split("\n").find((line) => line.trim() !== "");
+        session.addFailure(label(item), failureMessage);
         const request: SingleSelectOptions<"skip" | "cancel"> = {
           message: `Couldn't add ${label(item)}`,
           options: [
@@ -410,9 +415,8 @@ export async function runRegistryFlow(input: {
             { value: "cancel", label: "Cancel setup" },
           ],
         };
-        if (detail !== undefined) request.description = detail;
+        if (summary !== undefined) request.description = summary;
         const action = await input.prompter.select(request);
-        session.addFailure(label(item), detail ?? "Installation failed.", fullDetail);
         if (action === "cancel") {
           return { kind: "done", result: { ...session.result(), cancelled: true } };
         }

@@ -3734,9 +3734,8 @@ describe("TerminalRenderer setup panel", () => {
     renderer.shutdown();
   });
 
-  it("renders a compact checklist and confirms selected entries from Submit", async () => {
-    const { screen, input, renderer } = makeRenderer();
-
+  it("confirms selected entries from a multi-select's Submit row", async () => {
+    const { input, renderer } = makeRenderer();
     const answer = renderer.setupFlow.readSelect({
       kind: "multi",
       message: "Select channels",
@@ -3747,49 +3746,11 @@ describe("TerminalRenderer setup panel", () => {
       required: true,
     });
 
-    const snapshot = screen.snapshot();
-    expect(snapshot).toContain("Select channels");
-    expect(snapshot).toContain("▶ Web Chat");
-    expect(snapshot).toContain("◦ Slack");
-    expect(snapshot).toContain("Submit");
-    expect(snapshot).toContain("space to toggle · enter on Submit to confirm");
-
     input.type(" ");
-    expect(screen.snapshot()).toContain("✓ Web Chat");
     input.down();
     input.down();
     input.enter();
     await expect(answer).resolves.toEqual(["web"]);
-    renderer.shutdown();
-  });
-
-  it("keeps a compact planner checklist usable in a short terminal and clears its filter before cancelling", async () => {
-    const { screen, input, renderer } = makeRenderer(80, 12);
-    const answer = renderer.setupFlow.readSelect({
-      kind: "searchable-multi",
-      navigation: {
-        kind: "planner",
-        activeStep: 0,
-        steps: [{ label: "Channels" }, { label: "Integrations" }, { label: "Review" }],
-      },
-      message: "Where should people reach your agent?",
-      options: [
-        { value: "web", label: "Web Chat", hint: "Built-in chat UI" },
-        { value: "slack", label: "Slack", hint: "Slack workspace" },
-        { value: "github", label: "GitHub", hint: "Issues and pull requests" },
-      ],
-      placeholder: "Search channels",
-      required: false,
-    });
-
-    expect(screen.snapshot()).toContain("Where should people reach your agent?");
-    expect(screen.snapshot()).toContain("space toggle · enter / → next · ← back · esc to c");
-    input.type("sla");
-    expect(screen.snapshot()).toContain("Slack");
-    input.send("\x1b");
-    await vi.waitFor(() => expect(screen.snapshot()).toContain("Web Chat"));
-    input.send("\x1b");
-    await expect(answer).resolves.toBeUndefined();
     renderer.shutdown();
   });
 

@@ -432,7 +432,7 @@ function createCliProgram(
         const tuiInput: RunDevelopmentTuiInput = {
           target,
           initialInput: options.input,
-          initialOnboarding: options.onboard === true ? "agent" : undefined,
+          onboard: options.onboard,
           onBootProgress: report,
           lifecycle,
           ...display,

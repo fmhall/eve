@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { PlannerNavigationError } from "#setup/prompter.js";
 import { WizardCancelledError } from "#setup/step.js";
 import { searchActionValue } from "#setup/cli/select-state.js";
 
@@ -167,19 +166,20 @@ describe("createTuiPrompter", () => {
     });
     const prompter = createTuiPrompter(renderer);
 
-    const error = await prompter
-      .select({
+    await expect(
+      prompter.select({
         message: "Select channels",
         multiple: true,
         options: [
           { value: "web", label: "Web Chat" },
           { value: "slack", label: "Slack" },
         ],
-      })
-      .catch((reason: unknown) => reason);
-
-    expect(error).toBeInstanceOf(PlannerNavigationError);
-    expect(error).toMatchObject({ direction: "forward", values: ["slack"] });
+      }),
+    ).rejects.toMatchObject({
+      name: "PlannerNavigationError",
+      direction: "forward",
+      values: ["slack"],
+    });
   });
 
   it("round-trips an inline-edited select value", async () => {

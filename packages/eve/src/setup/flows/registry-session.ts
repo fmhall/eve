@@ -18,10 +18,8 @@ export interface RegistrySessionItemResult {
 /** An item the user chose to skip after its installation could not complete. */
 export interface RegistrySessionItemFailure {
   title: string;
-  /** Concise error shown while the setup panel asks whether to skip the item. */
+  /** User-facing installation error, including any actionable follow-up lines. */
   message: string;
-  /** Full diagnostic preserved for the permanent setup report. */
-  detail: string;
 }
 
 export interface RegistrySessionResult {
@@ -35,7 +33,7 @@ export interface RegistrySessionResult {
 
 export interface RegistrySession {
   add(title: string, output: readonly string[], setup?: RegistrySetupCompletion): void;
-  addFailure(title: string, message: string, detail: string): void;
+  addFailure(title: string, message: string): void;
   result(deployed?: "production"): RegistrySessionResult;
   continueAfterInstall(input: {
     appRoot: string;
@@ -62,8 +60,8 @@ export function createRegistrySession(deps: RegistrySessionDeps): RegistrySessio
       deploymentRequired ||= setup.deploymentRequired === true;
     },
 
-    addFailure(title, message, detail) {
-      failures.push({ title, message, detail });
+    addFailure(title, message) {
+      failures.push({ title, message });
     },
 
     result,

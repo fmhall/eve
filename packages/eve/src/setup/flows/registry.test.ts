@@ -371,6 +371,7 @@ describe("runRegistryFlow", () => {
     await runRegistryFlow({
       appRoot: APP_ROOT,
       prompter: fake.prompter,
+      initialScreen: "integrations",
       deps: deps({
         browseRegistryCatalog: vi.fn(async () => ({
           items: [],
@@ -454,10 +455,40 @@ describe("runRegistryFlow", () => {
       kind: "done",
       result: {
         items: [expect.objectContaining({ title: "Linear" })],
-        failures: [expect.objectContaining({ title: "Web Chat", message: "Missing WEB_TOKEN" })],
+        failures: [
+          expect.objectContaining({
+            title: "Web Chat",
+            message: "Missing WEB_TOKEN\nSet it in your environment.",
+          }),
+        ],
       },
     });
     expect(fake.selectMessages).toContain("Couldn't add Web Chat");
+  });
+
+  it("preserves an installation failure when its recovery prompt is cancelled", async () => {
+    let prompt = 0;
+    const fake = createFakePrompter({
+      single: () => (++prompt === 1 ? "install" : Promise.reject(new WizardCancelledError())),
+    });
+
+    await expect(
+      runRegistryFlow({
+        appRoot: APP_ROOT,
+        prompter: fake.prompter,
+        initialAddress: "channel/web",
+        deps: deps({
+          installRegistryItem: vi.fn(async () => {
+            throw new Error("Missing WEB_TOKEN\nSet it in your environment.");
+          }),
+        }),
+      }),
+    ).resolves.toMatchObject({
+      result: {
+        failures: [{ title: "Web Chat", message: expect.stringContaining("WEB_TOKEN") }],
+        cancelled: true,
+      },
+    });
   });
 
   it("preserves settled items when a later installation is cancelled", async () => {

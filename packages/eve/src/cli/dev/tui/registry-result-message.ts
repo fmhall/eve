@@ -46,8 +46,11 @@ export function formatRegistrySessionResult(result: RegistrySessionResult): stri
     for (const output of item.output) lines.push(`  ${output}`);
   }
   for (const failure of result.failures) {
-    lines.push("", `Couldn't add ${failure.title}`, `  ${failure.message}`);
-    if (failure.detail !== failure.message) lines.push(`  ${failure.detail}`);
+    lines.push(
+      "",
+      `Couldn't add ${failure.title}`,
+      ...failure.message.split("\n").map((line) => `  ${line}`),
+    );
   }
   if (result.cancelled === true) {
     lines.push("", "Setup cancelled before the remaining selections were added.");

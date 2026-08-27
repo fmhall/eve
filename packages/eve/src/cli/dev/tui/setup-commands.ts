@@ -320,15 +320,16 @@ async function executeSetupCommand(
       prompter,
       signal,
     });
-    if (upgrade !== undefined) return upgrade;
+    if (upgrade !== undefined) return withRegistryResults(upgrade, error);
     // Provisioning steps (link, deploy, Slack) throw a Vercel human action when
     // `whoami` fails or a scope is denied. Route it to the in-TUI fix instead of
     // dumping the raw "Human action required" message.
     const routed = vercelActionOutcome(actionableError, command);
-    if (routed !== undefined) return routed;
+    if (routed !== undefined) return withRegistryResults(routed, error);
     if (error instanceof RegistryFlowFailedError) {
       return {
         message: `${formatRegistrySessionResult(error.completed)}\n\n${error.message}`,
+        partial: true,
         tone: "error",
         preserveFlowDiagnostics: true,
       };
@@ -339,6 +340,20 @@ async function executeSetupCommand(
       preserveFlowDiagnostics: true,
     };
   }
+}
+
+function withRegistryResults(
+  outcome: TuiSetupCommandResult,
+  error: unknown,
+): TuiSetupCommandResult {
+  if (!(error instanceof RegistryFlowFailedError)) return outcome;
+  return {
+    ...outcome,
+    message: `${formatRegistrySessionResult(error.completed)}\n\n${outcome.message}`,
+    partial: true,
+    tone: "error",
+    preserveFlowDiagnostics: true,
+  };
 }
 
 /**
@@ -378,6 +393,7 @@ async function vercelCliUpgradeOutcome(
   if (choice === "later") {
     return {
       message: `The Vercel CLI needs an update — run \`vercel upgrade\`, then retry /${command}.`,
+      tone: "error",
       preserveFlowDiagnostics: true,
     };
   }
@@ -393,6 +409,7 @@ async function vercelCliUpgradeOutcome(
   } catch (error) {
     return {
       message: vercelCliUpgradeFailureMessage(command, errorMessage(error)),
+      tone: "error",
       preserveFlowDiagnostics: true,
     };
   }
@@ -400,21 +417,25 @@ async function vercelCliUpgradeOutcome(
     case "installed":
       return {
         message: `Upgraded the Vercel CLI. Retry /${command}.`,
+        tone: "error",
         preserveFlowDiagnostics: false,
       };
     case "failed":
       return {
         message: vercelCliUpgradeFailureMessage(command, result.reason),
+        tone: "error",
         preserveFlowDiagnostics: true,
       };
     case "cancelled":
       return {
         message: `Vercel CLI upgrade cancelled — run \`vercel upgrade\`, then retry /${command}.`,
+        tone: "error",
         preserveFlowDiagnostics: true,
       };
     case "already":
       return {
         message: `The Vercel CLI is already up to date. Retry /${command}.`,
+        tone: "error",
         preserveFlowDiagnostics: false,
       };
   }
@@ -441,7 +462,9 @@ function vercelCliUpgradeFailureMessage(command: string, reason?: string): strin
 function vercelActionOutcome(error: unknown, command: string): TuiSetupCommandResult | undefined {
   if (!(error instanceof HumanActionRequiredError)) return undefined;
   const message = vercelActionMessage(error.action.kind, command);
-  return message === undefined ? undefined : { message, preserveFlowDiagnostics: true };
+  return message === undefined
+    ? undefined
+    : { message, tone: "error", preserveFlowDiagnostics: true };
 }
 
 /** The one-line fix message per Vercel action kind, or `undefined` for others. */

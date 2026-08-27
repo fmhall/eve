@@ -439,7 +439,7 @@ export type EveTUIRunnerOptions = TuiDisplayOptions & {
   /** Seeds the editable prompt buffer for the first prompt. */
   initialInput?: string;
   /** Explicit fresh-agent onboarding handoff from `eve init`. */
-  initialOnboarding?: "agent";
+  onboard?: boolean;
   /** Handles non-core slash commands without adding feature branches to the runner. */
   promptCommandHandler?: PromptCommandHandler;
   /** Commands shown in discovery for this local or remote session. */
@@ -491,7 +491,7 @@ export class EveTUIRunner {
   /** Seeds the first prompt's editable buffer. */
   readonly #initialInput?: string;
   /** Explicit fresh-agent onboarding handoff from `eve init`. */
-  readonly #initialOnboarding?: "agent";
+  readonly #onboard: boolean;
   readonly #promptCommandHandler?: PromptCommandHandler;
   readonly #availablePromptCommands: readonly PromptCommandSpec[];
   readonly #withExclusiveTerminal?: <T>(task: () => Promise<T>) => Promise<T>;
@@ -591,8 +591,7 @@ export class EveTUIRunner {
     this.#contextSize = options.contextSize;
     this.#formatTransportError = options.formatTransportError ?? toErrorMessage;
     if (options.initialInput !== undefined) this.#initialInput = options.initialInput;
-    if (options.initialOnboarding !== undefined)
-      this.#initialOnboarding = options.initialOnboarding;
+    this.#onboard = options.onboard === true;
     if (options.appRoot !== undefined) {
       this.#appRoot = options.appRoot;
       const trackerOptions: VercelStatusTrackerOptions = {
@@ -747,7 +746,7 @@ export class EveTUIRunner {
     this.#mcpConnectionStatus?.refresh();
 
     const initialAgentOnboarding =
-      this.#initialOnboarding === "agent" &&
+      this.#onboard &&
       this.#appRoot !== undefined &&
       this.#promptCommandHandler !== undefined &&
       this.#renderer.setupFlow !== undefined;
@@ -1656,7 +1655,7 @@ export class EveTUIRunner {
       readonly initialModelStep?: "provider";
       readonly initialRegistryScreen?: RegistryPlannerSection;
       readonly keepSetupFlowOpen?: true;
-      readonly suppressTranscript?: true;
+      readonly suppressSuccessfulTranscript?: true;
     },
   ): Promise<void> {
     const outcome = await this.#handleExtensionCommand(command, {
@@ -1665,11 +1664,10 @@ export class EveTUIRunner {
       keepSetupFlowOpen: input.keepSetupFlowOpen,
       title,
     });
-    if (input.suppressTranscript !== true) {
-      this.#renderStartupCommandInvocation(command, input.trigger);
-    }
-    if (input.suppressTranscript !== true)
-      this.#renderCommandOutcome(outcome?.message, outcome?.tone);
+    const suppressTranscript =
+      input.suppressSuccessfulTranscript === true && outcome?.tone !== "error";
+    if (!suppressTranscript) this.#renderStartupCommandInvocation(command, input.trigger);
+    if (!suppressTranscript) this.#renderCommandOutcome(outcome?.message, outcome?.tone);
     await this.#applyCommandEffect(outcome?.effect);
     this.#refreshHeaderFromRemoteConnection();
   }
@@ -1701,10 +1699,8 @@ export class EveTUIRunner {
         { trigger: "startup", keepSetupFlowOpen: true },
       );
       status = await authStatus();
-      if (status === "cli-missing") {
-        this.#renderer.setupFlow?.end();
-        return;
-      }
+      // Model API-key paths and many registry items remain available without
+      // the Vercel CLI, so an unsuccessful bootstrap does not end onboarding.
     }
 
     if (status === "logged-out") {
@@ -1713,18 +1709,15 @@ export class EveTUIRunner {
         title,
         { trigger: "startup", keepSetupFlowOpen: true },
       );
-      status = await authStatus();
-      if (status === "cli-missing" || status === "logged-out") {
-        this.#renderer.setupFlow?.end();
-        return;
-      }
+      // Continue to model and registry setup when login remains unavailable;
+      // individual choices report their own Vercel requirements.
     }
 
     await this.#executeExtensionCommand({ type: "extension", name: "model", argument: "" }, title, {
       trigger: "startup",
       initialModelStep: "provider",
       keepSetupFlowOpen: true,
-      suppressTranscript: true,
+      suppressSuccessfulTranscript: true,
     });
 
     await this.#executeExtensionCommand({ type: "extension", name: "add", argument: "" }, title, {

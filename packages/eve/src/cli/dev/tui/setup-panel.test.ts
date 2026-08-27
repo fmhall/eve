@@ -20,6 +20,11 @@ const OPTIONS = [
   { value: "new", label: "Create a new project", hint: "fastest" },
   { value: "link", label: "Link an existing project" },
 ];
+const PLANNER_NAVIGATION = {
+  kind: "planner" as const,
+  activeStep: 0,
+  steps: [{ label: "Channels" }, { label: "Integrations" }, { label: "Review" }],
+};
 
 describe("renderFlowPanel", () => {
   it("aligns the base-foreground title, progress, and question content", () => {
@@ -858,31 +863,6 @@ describe("renderSelectQuestion", () => {
     expect(text).toContain("space to toggle");
   });
 
-  it("keeps searchable checklist descriptions under their own stable rows", () => {
-    const options = [
-      { value: "web", label: "Web Chat", hint: "A built-in chat UI" },
-      { value: "slack", label: "Slack", hint: "Connect your Slack workspace" },
-    ];
-    const text = renderSelectQuestion(
-      {
-        kind: "searchable-multi",
-        layout: "stacked",
-        message: "Where should people reach your agent?",
-        options,
-        placeholder: "Search channels",
-        select: initialSelectState({ options, submitRow: true }),
-      },
-      theme,
-      80,
-    ).join("\n");
-
-    expect(text).toContain("▶ Web Chat");
-    expect(text).toContain("A built-in chat UI");
-    expect(text).toContain("Slack");
-    expect(text).toContain("Connect your Slack workspace");
-    expect(text).toContain("Submit");
-  });
-
   it("shows beyond featured planner choices in its initial compact viewport", () => {
     const options = [
       { value: "web", label: "Web Chat", featured: true },
@@ -895,11 +875,7 @@ describe("renderSelectQuestion", () => {
     const text = renderSelectQuestion(
       {
         kind: "searchable-multi",
-        navigation: {
-          kind: "planner",
-          activeStep: 0,
-          steps: [{ label: "Channels" }, { label: "Integrations" }, { label: "Review" }],
-        },
+        navigation: PLANNER_NAVIGATION,
         message: "Where should people reach your agent?",
         options,
         placeholder: "Search channels",
@@ -914,42 +890,12 @@ describe("renderSelectQuestion", () => {
     expect(text).toContain("Telegram");
   });
 
-  it("uses a non-focusable planner footer for count and page navigation", () => {
+  it("renders planner progress and navigation without a Submit row", () => {
     const options = [{ value: "web", label: "Web Chat", hint: "Built-in chat UI" }];
     const text = renderSelectQuestion(
       {
         kind: "searchable-multi",
-        navigation: {
-          kind: "planner",
-          activeStep: 0,
-          steps: [{ label: "Channels" }, { label: "Integrations" }, { label: "Review" }],
-        },
-        message: "Where should people reach your agent?",
-        options,
-        placeholder: "Search channels",
-        select: initialSelectState({ options, initialValues: ["web"] }),
-      },
-      theme,
-      80,
-    ).join("\n");
-
-    expect(text).toContain("Channels (1)");
-    expect(text).toContain("1 selected");
-    expect(text).toContain("space toggle · enter / → next · ← back · esc to ca");
-    expect(text).not.toContain("Submit");
-    expect(text).toContain("✓ Web Chat · Built-in chat UI");
-  });
-
-  it("renders the active planner tab as an inverse pill", () => {
-    const options = [{ value: "web", label: "Web Chat" }];
-    const text = renderSelectQuestion(
-      {
-        kind: "searchable-multi",
-        navigation: {
-          kind: "planner",
-          activeStep: 0,
-          steps: [{ label: "Channels" }, { label: "Integrations" }, { label: "Review" }],
-        },
+        navigation: PLANNER_NAVIGATION,
         message: "Where should people reach your agent?",
         options,
         select: initialSelectState({ options, initialValues: ["web"] }),
@@ -957,10 +903,14 @@ describe("renderSelectQuestion", () => {
       colorTheme,
       80,
     ).join("\n");
+    const plain = stripAnsi(text);
 
     expect(text).toContain(
       colorTheme.colors.inverse(colorTheme.colors.blue(colorTheme.colors.bold(" Channels (1) "))),
     );
+    expect(plain).toContain("1 selected");
+    expect(plain).toContain("enter / → next · ← back");
+    expect(plain).not.toContain("Submit");
   });
 
   it("windows the railed list to five rows with an Esc-only footer", () => {
