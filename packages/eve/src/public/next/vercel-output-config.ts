@@ -378,21 +378,6 @@ function createEveServiceName(name: string | undefined): string {
   return name === undefined ? EVE_SERVICE_NAME : `${EVE_SERVICE_NAME}-${name}`;
 }
 
-function isEveServiceRoute(
-  route: VercelRouteConfig,
-  serviceName: string,
-  routeSrc: string,
-): boolean {
-  const destination = route.destination;
-
-  return (
-    route.src === routeSrc &&
-    isRecord(destination) &&
-    destination.type === "service" &&
-    destination.service === serviceName
-  );
-}
-
 function createEveServiceRoute(serviceName: string, routeSrc: string): VercelRouteConfig {
   return {
     destination: {
@@ -444,14 +429,28 @@ function insertEveServiceRoutes(
     readonly serviceName: string;
   }[],
 ): readonly VercelRouteConfig[] {
-  const routesWithoutEveRoutes = routes.filter(
-    (route) =>
-      !eveRoutes.some(
-        (eveRoute) =>
-          isEveServiceRoute(route, eveRoute.serviceName, eveRoute.routeSrc) ||
-          (route.src === eveRoute.routeSrc && route.transforms !== undefined),
-      ),
-  );
+  const serviceNamesByRouteSource = new Map<string, Set<string>>();
+  for (const eveRoute of eveRoutes) {
+    const serviceNames = serviceNamesByRouteSource.get(eveRoute.routeSrc) ?? new Set<string>();
+    serviceNames.add(eveRoute.serviceName);
+    serviceNamesByRouteSource.set(eveRoute.routeSrc, serviceNames);
+  }
+
+  const routesWithoutEveRoutes = routes.filter((route) => {
+    if (route.src === undefined) return true;
+
+    const serviceNames = serviceNamesByRouteSource.get(route.src);
+    if (serviceNames === undefined) return true;
+
+    const destination = route.destination;
+    const isGeneratedServiceRoute =
+      isRecord(destination) &&
+      typeof destination.service === "string" &&
+      destination.type === "service" &&
+      serviceNames.has(destination.service);
+
+    return route.transforms === undefined && !isGeneratedServiceRoute;
+  });
   const filesystemRouteIndex = routesWithoutEveRoutes.findIndex(
     (route) => route.handle === "filesystem",
   );
