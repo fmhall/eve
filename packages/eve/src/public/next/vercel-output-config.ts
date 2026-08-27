@@ -13,6 +13,11 @@ import {
   findClosestLinkedVercelDirectory,
   findClosestVercelOutputDirectory,
 } from "#shared/vercel-output-directory.js";
+import {
+  createVercelRequestPath,
+  createVercelRouteSource,
+  type EvePublicRouteMount,
+} from "./public-route-mounts.js";
 
 const VERCEL_JSON_FILE_NAME = "vercel.json";
 const VERCEL_OUTPUT_CONFIG_FILE_NAME = ".vercel/output/config.json";
@@ -90,6 +95,7 @@ export interface EnsureVercelOutputConfigResult {
 export interface EnsureVercelOutputConfigAgentInput {
   readonly appRoot: string;
   readonly buildCommand: string;
+  readonly publicRouteMounts?: readonly EvePublicRouteMount[];
   readonly name?: string;
   readonly publicRoutePrefix: string;
   readonly servicePrefix: string;
@@ -344,7 +350,6 @@ function assertRootServicesIncludeEve(input: {
         `${VERCEL_JSON_FILE_NAME} already defines services, so withEve cannot add generated eve services through ${VERCEL_OUTPUT_CONFIG_FILE_NAME}. Add the eve service for ${agent.name ?? "the default agent"} to ${VERCEL_JSON_FILE_NAME}, or remove services from ${VERCEL_JSON_FILE_NAME}.`,
       );
     }
-
     results.push({
       name: agent.name,
       servicePrefix: resolveServicePrefix(configuredEveService) ?? agent.servicePrefix,
@@ -398,21 +403,25 @@ function createEveServiceRoute(serviceName: string, routeSrc: string): VercelRou
   };
 }
 
-function isEveServiceRequestPathRoute(route: VercelRouteConfig, routeSrc: string): boolean {
-  return route.src === routeSrc;
-}
-
-function createEveServiceRequestPathRoute(routeSrc: string): VercelRouteConfig {
+function createRequestPathRoute(routeSrc: string, requestPath: string): VercelRouteConfig {
   return {
     src: routeSrc,
     transforms: [
       {
-        args: EVE_SERVICE_ROUTE_PATH,
+        args: requestPath,
         op: "set",
         type: "request.path",
       },
     ],
   };
+}
+
+function isEveServiceRequestPathRoute(route: VercelRouteConfig, routeSrc: string): boolean {
+  return route.src === routeSrc;
+}
+
+function createEveServiceRequestPathRoute(routeSrc: string): VercelRouteConfig {
+  return createRequestPathRoute(routeSrc, EVE_SERVICE_ROUTE_PATH);
 }
 
 function insertEveServiceRequestPathRoute(
@@ -430,22 +439,28 @@ function insertEveServiceRequestPathRoute(
 function insertEveServiceRoutes(
   routes: readonly VercelRouteConfig[],
   eveRoutes: readonly {
+    readonly requestPath?: string;
     readonly routeSrc: string;
     readonly serviceName: string;
   }[],
 ): readonly VercelRouteConfig[] {
   const routesWithoutEveRoutes = routes.filter(
     (route) =>
-      !eveRoutes.some((eveRoute) =>
-        isEveServiceRoute(route, eveRoute.serviceName, eveRoute.routeSrc),
+      !eveRoutes.some(
+        (eveRoute) =>
+          isEveServiceRoute(route, eveRoute.serviceName, eveRoute.routeSrc) ||
+          (route.src === eveRoute.routeSrc && route.transforms !== undefined),
       ),
   );
   const filesystemRouteIndex = routesWithoutEveRoutes.findIndex(
     (route) => route.handle === "filesystem",
   );
-  const nextEveRoutes = eveRoutes.map((eveRoute) =>
+  const nextEveRoutes = eveRoutes.flatMap((eveRoute) => [
+    ...(eveRoute.requestPath === undefined
+      ? []
+      : [createRequestPathRoute(eveRoute.routeSrc, eveRoute.requestPath)]),
     createEveServiceRoute(eveRoute.serviceName, eveRoute.routeSrc),
-  );
+  ]);
 
   if (filesystemRouteIndex === -1) {
     return [...nextEveRoutes, ...routesWithoutEveRoutes];
@@ -502,6 +517,7 @@ export async function ensureEveVercelOutputConfig(input: {
     ...existingServices,
   };
   const eveRoutes: {
+    requestPath?: string;
     routeSrc: string;
     serviceName: string;
   }[] = [];
@@ -545,6 +561,16 @@ export async function ensureEveVercelOutputConfig(input: {
       routeSrc,
       serviceName,
     });
+    for (const mount of agent.publicRouteMounts ?? []) {
+      eveRoutes.push({
+        requestPath:
+          mount.publicPath === mount.routePath
+            ? undefined
+            : createVercelRequestPath(mount.routePath),
+        routeSrc: createVercelRouteSource(mount.publicPath),
+        serviceName,
+      });
+    }
   }
 
   const { services: _services, ...configWithoutLegacyServices } = existingConfig;
