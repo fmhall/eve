@@ -1,5 +1,6 @@
 ---
 "@eve/self-modification": patch
+"eve": patch
 ---
 
 The self-modification subagent can now install official eve registry
@@ -8,5 +9,6 @@ items. A new `selfmod__registry_add` tool runs `eve add <address>
 pausing the authored-source watcher for the whole install and reporting
 the item's declared environment variables that are still unset. Items
 that declare a setup flow or multiple components are never partially
-installed: they are reported back untouched with the command that
-finishes them, so no setup question is ever answered by the model.
+installed: the local dev TUI now opens their existing setup panel
+automatically, while headless development reports the command that
+finishes them, so no setup question is answered by the model.
