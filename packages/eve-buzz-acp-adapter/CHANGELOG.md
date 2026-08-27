@@ -1,5 +1,13 @@
 # @eve/buzz-acp-adapter
 
+## 0.0.18
+
+### Patch Changes
+
+- Updated dependencies [52e89ef]
+- Updated dependencies [bdb3973]
+  - eve@0.47.0
+
 ## 0.0.17
 
 ### Patch Changes

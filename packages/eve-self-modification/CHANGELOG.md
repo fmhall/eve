@@ -1,5 +1,13 @@
 # @eve/self-modification
 
+## 0.0.3
+
+### Patch Changes
+
+- Updated dependencies [52e89ef]
+- Updated dependencies [bdb3973]
+  - eve@0.47.0
+
 ## 0.0.2
 
 ### Patch Changes
